@@ -1,0 +1,1120 @@
+// ==========================================
+// 1. КОНФИГУРАЦИЯ СНАРЯЖЕНИЯ И РЕЖИМА
+// ==========================================
+// Примечание: встроенные импорты (UI/MindstoneButton, Pets/Frog)
+// подключаются в основном файле Mind Stone ДО вызова sys.SetFileUrl()
+
+// --- Режим работы скрипта ---
+// false = полный автомат (все локации, боссы, увороты, ульты, лайфстил, бег и сбор лута)
+// true  = полуавтомат (работают только стартовый талисман + щит и безопасный AAC)
+var isSemiAuto = false
+var modeBtn = null
+
+// --- Утилиты и мобильность ---
+var hasteStaff  = "quarterstaff *10"         // Посох для абилити ускорения
+var dodgeStaff  = "acrobatic staff *10"      // Посох для уклонения (Ability ID: staff_stone)
+var dashShield  = "dashing shield *10"       // Дэшинг щит (Cooldown ID: dash)
+var bashShield  = "bashing shield"           // Бэшинг щит (Cooldown ID: bash)
+var shovelItem  = "shovel"                   // Лопата для камней
+var stutterL    = "sword +0 *0"              // Левая рука при статтерстепе
+var stutterRA   = "triskelion"               // Правая рука (четный кадр статтерстепа)
+var stutterRB   = "hatchet"                  // Правая рука (нечетный кадр статтерстепа)
+
+// --- Специальное оружие и артефакты ---
+var infernalStaff        = "infernal staff *10"     // infernal staff для способности ускорения атаки и передвижения
+var fastArmorShield      = "compound shield *10"    // Name of "Armor/sec"-enchanted shield
+var strongArmorShield    = "StrongArmShield"        // Name of "Armor"-enchanted shield (compound shield with custom nametag)
+var fastArmorShieldMax   = 14                       // Max armor of "Armor/sec"-enchanted shield
+
+var bladeWeapon    = "blade of god"              // Клинок Бога (БФГ)
+var bardicheWeapon = "bardiche *10"              // Бердыш
+var hammerWeapon   = "heavy hammer *10"          // Тяжелый молот
+
+var armorBreakR    = "heavy hammer *10"          // Пробивание брони (правая рука / двуруч)
+var armorBreakL    = ""                          // Пробивание брони (левая рука, "" если двуруч)
+var lifestealItem  = "vigor sword dL *10"        // Лайфстил (в L + контрэлементальный щит в R)
+var cultistMask    = "cult_mask"                 // Маска культиста (Stonescript ID: cult_mask)
+var skeletonArm    = "skeleton arm"              // Рука скелета
+var fireTalisman   = "fire talisman"             // Огненный талисман для призыва Cinderwisp
+var aetherTalisman = "aether_talisman"           // Эфирный талисман для призыва Voidweaver (Stonescript ID: aether_talisman)
+
+// --- Альтернативные дебафы и спец-связки ---
+var debuffPoisonRanged = "poison crossbow dP *10"   // Альтернативный дальний дебаф ядом
+var debuffPoisonMelee  = "poison sword dP *10"      // Ядовитый меч для стаков яда
+var poisonWandItem     = "poison wand dP *10"       // Ядовитый ванд для стаков яда
+
+var iceSwordItem       = "ice sword dI *10"         // Ледяной меч для стаков холода
+var iceWandA           = "ice wand dI *10"          // Name of first speed-enchanted chill wand for smite combo
+var iceWandB           = false                      // Name of second speed-enchanted chill wand for smite combo
+
+var debuffFireRanged   = "fire crossbow dF *10"     // Fire ranged for fire DoT
+var debuffFireMelee    = "fire sword dF *10"        // Fire sword for fire DoT
+
+var splashWeapon       = "big aether sword dU +10 *10" // Сплэш урон (одноручный)
+var splashWeapon2      = "big aether sword dU +9 *10"  // Сплэш урон для dualwield (одноручный)
+var splashWeaponRanged = "aether wand dU *10"          // Сплэш урон дальний
+var icePillarWeaponA   = "big aether sword dU +10"
+var icePillarWeaponB   = "big aether sword dU +9"
+
+// --- Базовое снаряжение ---
+var mainMelee   = "ice sword dI *10"
+var mainRanged  = "repeating crossbow *10"
+var mainShield  = "StrongArmShield"
+var mainMagic   = "vigor wand dL *10"
+
+// --- Элементальные слоты оружия ---
+// Индексы: [0: Normal, 1: Poison, 2: Vigor, 3: Aether, 4: Fire, 5: Ice]
+// Оставь "" (пустые кавычки), чтобы автоматически бралось основное оружие
+var melee_0 = ""
+var melee_1 = "poison sword D +10 *10"
+var melee_2 = "vigor sword D *10"
+var melee_3 = "aether sword D *10"
+var melee_4 = "Hottest"  // fire sword with custom nametag
+var melee_5 = "ChillySw" // ice sword with custom nametag
+
+var offhand_0 = "Hottest"  // fire sword with custom nametag
+var offhand_1 = "poison sword D +9 *10"
+var offhand_2 = "vigor sword dL *10"
+var offhand_3 = "big aether sword dU +10"
+var offhand_4 = "fire sword D *10"
+var offhand_5 = "ice sword D *10"
+
+var ranged_0 = ""
+var ranged_1 = ""
+var ranged_2 = "vigor wand D *10"
+var ranged_3 = "aether crossbow D *10"
+var ranged_4 = "fire crossbow D *10"
+var ranged_5 = ""
+
+// ==========================================
+// 2. ПЕРЕМЕННЫЕ СОСТОЯНИЯ И СИСТЕМА СТИХИЙ
+// ==========================================
+
+var fDist = 0
+var rootTimer = -1
+var isInit = false
+var locPotionUsed = false
+var poenaDashed = false
+
+// Переменные управления щитами (стартовый бафф + Proc A Affix + быстрый рывок bash/dash)
+var needStartShieldBuff = false
+var prevEngagedCount = 0
+var shieldProcFrames = 0
+var isDashingNow = false
+var dashWindowFrames = 0
+var dashLockout = 0
+var activeDashShield = ""
+var prevBashCd = 0
+var prevDashCd = 0
+
+// Переменные для Double Screen Smite (БФГ)
+// Задержка в кадрах (при 30 FPS полный сдвиг камеры screen.Next() занимает ~30-35 кадров, половина экрана = ~18-20 кадров)
+var bladeCamDelay = 20
+var bladeCamTimer = -1
+var bladeCamResetPending = false
+
+// Переменные для Caves of Fear (Ceiling Decorator & Bolesh)
+var batProjTimer = -1
+var batArmorBreakDone = false
+var boleshClawTimer = -1
+
+// Переменные для Boiling Mine (Bronze Guardian)
+var guardianAttackCount = 0
+var guardianHammerUsed = false
+
+// Флаги состояния боя и взаимодействия
+var isRangedFight   = false
+var isHealing       = false
+var isUsingAbility  = false
+var isForceCrossbow = false
+var isDodging       = false
+var isHarvesting    = false
+var isSummoning     = false
+
+// Однократное заполнение пустых слотов базовым оружием
+?!isInit
+  isInit = true
+  ?melee_0 = ""
+    melee_0 = mainMelee
+  ?melee_1 = ""
+    melee_1 = mainMelee
+  ?melee_2 = ""
+    melee_2 = mainMelee
+  ?melee_3 = ""
+    melee_3 = mainMelee
+  ?melee_4 = ""
+    melee_4 = mainMelee
+  ?melee_5 = ""
+    melee_5 = mainMelee
+
+  ?offhand_0 = ""
+    offhand_0 = mainMelee
+  ?offhand_1 = ""
+    offhand_1 = mainMelee
+  ?offhand_2 = ""
+    offhand_2 = mainMelee
+  ?offhand_3 = ""
+    offhand_3 = mainMelee
+  ?offhand_4 = ""
+    offhand_4 = mainMelee
+  ?offhand_5 = ""
+    offhand_5 = mainMelee
+
+  ?ranged_0 = ""
+    ranged_0 = mainRanged
+  ?ranged_1 = ""
+    ranged_1 = mainRanged
+  ?ranged_2 = ""
+    ranged_2 = mainRanged
+  ?ranged_3 = ""
+    ranged_3 = mainRanged
+  ?ranged_4 = ""
+    ranged_4 = mainRanged
+  ?ranged_5 = ""
+    ranged_5 = mainRanged
+
+// --- UI КНОПКА ПЕРЕКЛЮЧЕНИЯ РЕЖИМА (ЛЕВЫЙ НИЖНИЙ УГОЛ, ПЕРЕСОЗДАЕТСЯ И ПРИ LOOP) ---
+func UpdateModeButton()
+  ?modeBtn = null
+    return
+  ?isSemiAuto
+    modeBtn.text = "SEMI"
+    modeBtn.tcolor = #yellow
+    modeBtn.bcolor = #yellow
+  :
+    modeBtn.text = "AUTO"
+    modeBtn.tcolor = #green
+    modeBtn.bcolor = #green
+
+func ToggleSemiAuto()
+  isSemiAuto = !isSemiAuto
+  storage.Set("mindstone_semi_auto", isSemiAuto)
+  UpdateModeButton()
+
+func InitModeButton()
+  isSemiAuto = storage.Get("mindstone_semi_auto", false)
+  modeBtn = ui.AddButton()
+  modeBtn.anchor = "bottom_left"
+  modeBtn.dock = "bottom_left"
+  modeBtn.x = 1
+  modeBtn.y = -1
+  modeBtn.w = 8
+  modeBtn.h = 3
+  modeBtn.SetPressed(ToggleSemiAuto)
+  UpdateModeButton()
+
+?loc.begin | loc.loop
+  InitModeButton()
+  locPotionUsed = false
+  poenaDashed = false
+  guardianAttackCount = 0
+  guardianHammerUsed = false
+  // Запрос стартового талисмана локации + strongArmorShield при старте/loop забега
+  needStartShieldBuff = true
+  prevEngagedCount = 0
+  shieldProcFrames = 0
+  dashWindowFrames = 0
+  dashLockout = 0
+  activeDashShield = ""
+  prevBashCd = 0
+  prevDashCd = 0
+  bladeCamTimer = -1
+  ?bladeCamResetPending
+    screen.ResetOffset()
+    bladeCamResetPending = false
+
+  // Автоварка зелий по локациям и звёздности на каждом забеге/loop
+  ?!isSemiAuto
+    ?loc = deadwood
+      ?loc.stars <= 5
+        brew wood
+      :?loc.stars >= 6 & loc.stars <= 10
+        brew stone + bronze
+      :?loc.stars >= 11 & loc.stars <= 15
+        brew wood + stone
+    :?loc = caves
+      ?loc.stars >= 11 & loc.stars <= 15
+        brew stone + bronze
+    :?loc = fungus_forest
+      ?loc.stars >= 6 & loc.stars <= 10
+        brew wood
+      :?loc.stars >= 11 & loc.stars <= 15
+        brew stone
+    :?loc = undead_crypt
+      ?loc.stars >= 11 & loc.stars <= 15
+        brew stone + bronze
+    :?loc = bronze_mine
+      ?loc.stars >= 11 & loc.stars <= 15
+        brew stone + bronze
+
+// Возвращает индекс контр-элемента с приоритетом явной стихии цели,
+// а по умолчанию (если элемент цели не определился) — по локации
+func GetCounterElementIndex()
+  // 1. Явная стихия текущего врага
+  ?foe = poison
+    return 5 // Ice контрит Poison
+  :?foe = vigor
+    return 1 // Poison контрит Vigor
+  :?foe = aether
+    return 2 // Vigor контрит Aether
+  :?foe = fire
+    return 3 // Aether контрит Fire
+  :?foe = ice
+    return 4 // Fire контрит Ice
+
+  // 2. Фиксированное соответствие по умолчанию от локации
+  ?loc = rocky_plateau
+    return 0 // Без элемента
+  :?loc = deadwood
+    return 0 // Без элемента
+  :?loc = caves
+    return 5 // Poison враги -> уязвимы к Ice
+  :?loc = fungus_forest
+    return 1 // Vigor враги -> уязвимы к Poison
+  :?loc = undead_crypt
+    return 2 // Aether враги -> уязвимы к Vigor
+  :?loc = bronze_mine
+    return 3 // Fire враги -> уязвимы к Aether
+  :?loc = icy_ridge
+    return 4 // Ice враги -> уязвимы к Fire
+  :?loc = temple
+    return 5 // Poison враги -> уязвимы к Ice
+
+  return 0   // Normal
+
+// Выбор обычного (неэлементального) щита в зависимости от текущей брони:
+// Пока текущая броня >= fastArmorShieldMax -> strongArmorShield, иначе -> fastArmorShield
+func EquipNormalShield()
+  ?armor >= fastArmorShieldMax
+    equipR @strongArmorShield@
+  :
+    equipR @fastArmorShield@
+
+// Прямая экипировка контрэлементального щита (или неэлементального по правилу брони) в правую руку
+func EquipCounterShield()
+  ?loc = deadwood
+    EquipNormalShield()
+    return
+
+  var idx
+  idx = GetCounterElementIndex()
+
+  ?idx = 1
+    equipR poison shield
+  :?idx = 2
+    equipR vigor shield
+  :?idx = 3
+    equipR aether shield
+  :?idx = 4
+    equipR fire shield
+  :?idx = 5
+    equipR ice shield
+  :
+    EquipNormalShield()
+
+// Универсальная функция надевания одноручного оружия (в L) с контрэлементальным щитом (в R)
+func EquipOneHanded(weaponName, shieldOverride)
+  ?weaponName = "shield"
+    equipR @weaponName@
+  :
+    equipL @weaponName@
+    ?shieldOverride ! ""
+      equipR @shieldOverride@
+    :
+      EquipCounterShield()
+
+// Универсальная функция надевания (одноруч в L + щит в R, двуруч через equip)
+// ВАЖНО: big aether sword является одноручным мечом, поэтому исключён из списка двуручного оружия
+func EquipSmart(weaponName, shieldOverride)
+  ?weaponName = "heavy hammer" |
+  ^weaponName = "bardiche" | weaponName = "blade" | weaponName = "crossbow" |
+  ^weaponName = "staff" | weaponName = "quarterstaff" | weaponName = "shovel"
+    equip @weaponName@
+  :
+    EquipOneHanded(weaponName, shieldOverride)
+
+// Прямой выбор оружия ближнего боя по индексу без чтения из массива
+func EqCounterMelee()
+  isRangedFight = false
+  var idx
+  idx = GetCounterElementIndex()
+
+  ?idx = 1
+    EquipSmart(melee_1, "")
+  :?idx = 2
+    EquipSmart(melee_2, "")
+  :?idx = 3
+    EquipSmart(melee_3, "")
+  :?idx = 4
+    EquipSmart(melee_4, "")
+  :?idx = 5
+    EquipSmart(melee_5, "")
+  :
+    EquipSmart(melee_0, "")
+
+// Прямой выбор оружия дальнего боя по индексу без чтения из массива
+func EqCounterRanged()
+  isRangedFight = true
+  var idx
+  idx = GetCounterElementIndex()
+
+  ?idx = 1
+    EquipSmart(ranged_1, "")
+  :?idx = 2
+    EquipSmart(ranged_2, "")
+  :?idx = 3
+    EquipSmart(ranged_3, "")
+  :?idx = 4
+    EquipSmart(ranged_4, "")
+  :?idx = 5
+    EquipSmart(ranged_5, "")
+  :
+    EquipSmart(ranged_0, "")
+
+func EqMagic()
+  isRangedFight = true
+  EquipSmart(mainMagic, "")
+
+func EqLifesteal()
+  isRangedFight = true
+  EquipSmart(lifestealItem, "")
+
+func EqArmorBreak()
+  isRangedFight = false
+  ?armorBreakL = ""
+    EquipSmart(armorBreakR, "")
+  :
+    equipL @armorBreakL@
+    equipR @armorBreakR@
+
+// Проверяет, доступно ли хотя бы одно средство уклонения:
+// 1) Mind Stone (item.GetCooldown("mind") <= 0)
+// 2) Acrobatic Staff (item.GetCooldown("staff_stone") <= 0 & item.CanActivate(), или уже идёт анимация каста state = 2)
+func CanEvade()
+  ?item.GetCooldown("mind") <= 0
+    return true
+  ?(item.GetCooldown("staff_stone") <= 0 & item.CanActivate()) |
+  ^((item.right = "staff_stone" | item.right = "acrobatic") & item.right.state = 2)
+    return true
+  return false
+
+// Функция уворота:
+// 1) Если готов Mind Stone ("mind" <= 0) — используем Mind в L + профильный щит в R (срабатывает автоматически)
+// 2) Если Mind Stone на перезарядке И Acrobatic Staff готов к активации ("staff_stone" <= 0 & item.CanActivate())
+//    или уже находится в фазе каста (state = 2) — экипируем Acrobatic Staff и прожимаем способность.
+//    Если оба на перезарядке, функция НЕ надевает посох, чтобы не застрять в нём.
+func DoMindDodge()
+  ?item.GetCooldown("mind") <= 0
+    isDodging = true
+    isRangedFight = true
+    equipL mind
+    EquipCounterShield()
+  :?(item.GetCooldown("staff_stone") <= 0 & item.CanActivate()) |
+  ^((item.right = "staff_stone" | item.right = "acrobatic") & item.right.state = 2)
+    isDodging = true
+    isUsingAbility = true
+    isRangedFight = true
+    equip @dodgeStaff@
+    activate R
+
+// Проверяет, готов ли хотя бы один щит рывка (Bashing Shield в приоритете, затем Dashing Shield)
+// или уже идёт активное окно рывка (dashWindowFrames > 0) с тем из щитов, который ещё не ушёл в кулдаун
+func CanDashOrBash()
+  ?dashWindowFrames > 0
+    ?activeDashShield = bashShield & item.GetCooldown("bash") <= 0
+      return true
+    ?activeDashShield = dashShield & item.GetCooldown("dash") <= 0
+      return true
+    return false
+  ?item.GetCooldown("bash") <= 0 | item.GetCooldown("dash") <= 0
+    return true
+  return false
+
+// Универсальная функция сближения через Bashing Shield (приоритет) -> Dashing Shield без 1-секундного пролага:
+// Строго проверяет кулдаун выбранного щита на каждом кадре, чтобы никогда не надевать щит на перезарядке
+func DoDashApproach(leftWeapon)
+  ?fDist > 16
+    isRangedFight = true
+    isDashingNow = true
+    equipL triskelion
+    EquipCounterShield()
+  :?fDist >= 11 & fDist <= 16 & dashLockout <= 0
+    ?dashWindowFrames <= 0
+      ?item.GetCooldown("bash") <= 0
+        activeDashShield = bashShield
+        dashWindowFrames = 6
+      :?item.GetCooldown("dash") <= 0
+        activeDashShield = dashShield
+        dashWindowFrames = 6
+      :
+        activeDashShield = ""
+        dashWindowFrames = 0
+
+    ?dashWindowFrames > 0
+      ?activeDashShield = bashShield & item.GetCooldown("bash") <= 0
+        isRangedFight = true
+        isDashingNow = true
+        equipL @leftWeapon@
+        equipR @bashShield@
+      :?activeDashShield = dashShield & item.GetCooldown("dash") <= 0
+        isRangedFight = true
+        isDashingNow = true
+        equipL @leftWeapon@
+        equipR @dashShield@
+      :
+        // Выбранный щит ушёл в кулдаун — мгновенно закрываем окно рывка и уходим на перезарядку
+        dashWindowFrames = 0
+        activeDashShield = ""
+        dashLockout = 18
+
+// Функция статтерстепа для быстрого сближения
+func DoStutterstep()
+  ?totaltime % 2 = 0
+    equipR @stutterRA@
+  :?totaltime % 2 = 1
+    equipR @stutterRB@
+  equipL @stutterL@
+
+// Универсальная функция прокаста двуручной способности с удержанием анимации
+func CastAbility(weaponName, abilityId)
+  ?(item.GetCooldown(abilityId) <= 0 & item.CanActivate()) |
+  ^(item.right = abilityId & item.right.state = 2)
+    isUsingAbility = true
+    isRangedFight = true
+    equip @weaponName@
+    activate R
+
+// ==========================================
+// 3. ВЫЖИВАЕМОСТЬ, ЛАЙФСТИЛ-ТРИГГЕР И AAC
+// ==========================================
+
+func CheckForAAC()
+  ?!ai.enabled
+    return
+
+  ?isSemiAuto
+    // В SEMI режиме item.right / item.left возвращают базовый ID предмета без кастомного неймтега
+    // (например "fire_sword" вместо "Hottest"), поэтому для сброса state = 3 сначала надеваем
+    // предмет-заглушку с исключением -@prevR@ / -@prevL@, а затем возвращаем исходный предмет по его базовому ID.
+    ?item.right.state = 3
+      var prevR
+      prevR = item.right
+      equipR shield -compound -StrongArmShield -@prevR@
+      equip @prevR@
+    ?item.left.state = 3
+      var prevL
+      prevL = item.left
+      equipL wand -vigor -@prevL@
+      equipL @prevL@
+  :
+    ?item.right.state = 3
+      equipR shield -compound -StrongArmShield
+    ?item.left.state = 3
+      equipL wand -vigor
+
+// AAC работает всегда (и в AUTO, и в SEMI режимах)
+CheckForAAC()
+
+// Обновляем дистанцию, таймеры рывка и сбрасываем флаги в начале каждого кадра
+fDist = foe.distance
+isRangedFight   = false
+isUsingAbility  = false
+isForceCrossbow = false
+isDodging       = false
+isHarvesting    = false
+isSummoning     = false
+isDashingNow    = false
+
+?dashLockout > 0
+  dashLockout--
+
+var curBashCd
+var curDashCd
+curBashCd = item.GetCooldown("bash")
+curDashCd = item.GetCooldown("dash")
+
+?dashWindowFrames > 0
+  dashWindowFrames--
+  // Завершаем окно рывка сразу, как только выбранный щит запустил кулдаун (стал > 0), цель достигнута (<= 7) или истекли 6 кадров
+  ?(activeDashShield = bashShield & curBashCd > 0) |
+  ^(activeDashShield = dashShield & curDashCd > 0) |
+  ^fDist <= 7 | dashWindowFrames = 0
+    dashWindowFrames = 0
+    activeDashShield = ""
+    dashLockout = 18
+
+prevBashCd = curBashCd
+prevDashCd = curDashCd
+
+// ==========================================
+// 4. ПОЛНЫЙ АВТОМАТ (ОТКЛЮЧАЕТСЯ ПРИ isSemiAuto = true)
+// ==========================================
+
+?!isSemiAuto
+  // --- 4.0. ТАКТИЧЕСКИЕ ЗЕЛЬЯ, ЭКСТРЕННЫЙ ОТХИЛ И ГИСТЕРЕЗИС ЛАЙФСТИЛА ---
+  // Deadwood <= 5*: Experience Potion при сближении с первым врагом <= 23
+  ?loc = deadwood & loc.stars <= 5 & !locPotionUsed & foe.count > 0 & fDist <= 23 & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Deadwood 11..15*: Invisibility Potion за 2 кадра до первого удара Poena (state = 32, time = 28)
+  :?loc = deadwood & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed & foe = "poena" & foe.state = 32 & foe.time >= 28 & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Caves of Fear 11..15*: Lucky Potion только в начале боя с Bolesh (исключая минибосса Ceiling Decorator / cool_bat)
+  :?loc = caves & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed & foe = "spider_boss" & fDist <= 24 & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Mushroom Forest 6..10*: Experience Potion при сближении с первым врагом <= 23
+  :?loc = fungus_forest & loc.stars >= 6 & loc.stars <= 10 & !locPotionUsed & foe.count > 0 & fDist <= 23 & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Mushroom Forest 11..15*: Strength Potion при сражении с mushroom_boss (исключая минибосса Epic Snail / Mr. Puff)
+  :?loc = fungus_forest & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed & (foe = "mushroom_boss" | foe = "phase2" | foe = "mushroom_boss_fat" | foe = "mushroom_boss_skinny") & fDist <= 24 & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Haunted Halls 11..15*: Lucky Potion при начале боя с 1-й фазой Pallas (исключая минибоссов R.I.P. / R.I.Pieces)
+  :?loc = undead_crypt & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed & foe = "skeleton_boss" & foe ! "skeleton_boss_stage_2" & fDist <= 24 & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Boiling Mine 11..15*: Lucky Potion при битве с Bronze Guardian ПОСЛЕ применения абилити heavy_hammer (исключая минибоссов)
+  :?loc = bronze_mine & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed & foe = "bronze_guardian" & guardianHammerUsed & !isUsingAbility & item.CanActivate("potion")
+    activate potion
+    locPotionUsed = true
+  // Экстренное зелье при падении HP ниже 60%
+  // ВАЖНО: не тратим сваренное тактическое зелье на минибоссах до момента его целевой активации на боссе
+  :?hp < maxhp * 0.6 & item.CanActivate("potion") &
+  ^!(loc = deadwood & loc.stars >= 6 & loc.stars <= 15 & !locPotionUsed) &
+  ^!(loc = caves & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed) &
+  ^!(loc = fungus_forest & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed) &
+  ^!(loc = undead_crypt & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed) &
+  ^!(loc = bronze_mine & loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed)
+    activate potion
+
+  ?hp < maxhp * 0.7
+    isHealing = true
+  :?hp >= maxhp
+    isHealing = false
+
+  // --- 4.1. ROCKY PLATEAU ---
+  ?loc = rocky_plateau
+    // Автопропуск диалогов NPC на Rocky Plateau для ускорения забега
+    disable npcDialog
+
+    // ВРЕМЕННО ОТКЛЮЧЕНО: копание валунов и груд лопатой
+    // ?harvest & harvest.distance < 6
+    //   isHarvesting = true
+    //   isRangedFight = true
+    //   equip @shovelItem@
+    //   ?(item.GetCooldown("shovel") <= 0 & item.CanActivate()) |
+    //   ^(item.right = "shovel" & item.right.state = 2)
+    //     isUsingAbility = true
+    //     activate R
+    // :
+    //   EqCounterRanged()
+    EqCounterRanged()
+  :
+    enable npcDialog
+
+  // --- 4.2. DEADWOOD CANYON ---
+  ?loc = deadwood
+    ?foe ! boss
+      rootTimer = -1
+      ?foe = "wasp_nest" | foe = "wasp"
+        isRangedFight = true
+        isForceCrossbow = true
+        equip @mainRanged@
+      :?foe = "huge_mosquito"
+        ?loc.stars <= 5 & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+          DoDashApproach(mainMelee)
+        :
+          EqCounterRanged()
+      :?foe = "flesh_scarab"
+        ?loc.stars <= 5
+          ?fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+            DoDashApproach(mainMelee)
+          :
+            isRangedFight = false
+            equipR @mainMelee@
+        :?loc.stars >= 6 & loc.stars <= 15
+          ?foe.count >= 3 & fDist <= 10
+            EqArmorBreak()
+            CastAbility(hammerWeapon, "heavy_hammer")
+          :
+            EqArmorBreak()
+        :
+          EqArmorBreak()
+      :
+        EqCounterRanged()
+    :?foe = boss
+      // Фаза 1 (Xyloalgia / tree_boss): фиксируем выход корней в конце state 32 и ждем подлета
+      ?foe = "tree_boss" & foe.state = 32 & foe.time >= 32
+        rootTimer = fDist - 4
+
+      ?rootTimer = 0 & CanEvade()
+        DoMindDodge()
+        rootTimer = -1
+      // Фаза 2 (Poena): на 11..15* первый удар перекрывается Invisibility Potion, на остальных — Mind Dodge / Acrobatic Staff
+      :?foe = "poena" & foe.state = 32 & foe.time >= 30 & CanEvade() &
+      ^!(loc.stars >= 11 & loc.stars <= 15 & !locPotionUsed)
+        DoMindDodge()
+      // Deadwood <= 5*: на боссе сначала подойти ближе и сделать рывок bash/dash shield, затем mainRanged
+      :?loc.stars <= 5 & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(mainMelee)
+      // Deadwood 6..10*: при появлении Poena сначала подойти и сделать рывок bash/dash shield, затем Lucky Potion, затем mainRanged
+      :?loc.stars >= 6 & loc.stars <= 10 & foe = "poena" & !poenaDashed
+        ?fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+          DoDashApproach(mainMelee)
+        :?fDist < 11 | !CanDashOrBash() | dashLockout > 0
+          poenaDashed = true
+          ?!locPotionUsed & item.CanActivate("potion")
+            activate potion
+            locPotionUsed = true
+          equip @mainRanged@
+          isRangedFight = true
+        :
+          equip @mainRanged@
+          isRangedFight = true
+      :?loc.stars >= 6 & loc.stars <= 10 & foe = "poena" & poenaDashed & !locPotionUsed & item.CanActivate("potion")
+        activate potion
+        locPotionUsed = true
+        equip @mainRanged@
+        isRangedFight = true
+      :
+        EqCounterRanged()
+
+      ?rootTimer > 0
+        rootTimer--
+
+  // --- 4.3. CAVES OF FEAR ---
+  :?loc = caves
+    // Сброс таймеров минибосса и босса, если цель сменилась
+    ?foe ! "cool_bat"
+      batProjTimer = -1
+      batArmorBreakDone = false
+    ?foe ! "spider_boss"
+      boleshClawTimer = -1
+
+    // --- CEILING DECORATOR (cool_bat — минибосс с тегом boss!) ---
+    ?foe = "cool_bat"
+      isForceCrossbow = true
+
+      // Подскок bash/dash-щитом при сближении
+      ?fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(iceSwordItem)
+
+      // Окно уворота от летящего снаряда (Lifetime 30f):
+      :?batProjTimer >= 0 & batProjTimer <= 3 & CanEvade()
+        DoMindDodge()
+        ?batProjTimer = 0
+          batProjTimer = -1
+
+      // Перед атакой врага (state 32 Casting, 15f) переключаемся в арморбрейк на 1 удар
+      :?foe.state = 32 & !batArmorBreakDone & fDist <= 10
+        EqArmorBreak()
+        ?item.right.state = 2
+          batArmorBreakDone = true
+
+      // Нанесение 6 стаков Ice дебаффа связкой Ice Sword + Poison Wand
+      :?foe.debuffs.GetCount("debuff_chill") < 6
+        isRangedFight = false
+        equipL @iceSwordItem@
+        equipR @poisonWandItem@
+
+      // После 6 стаков холода — переход в основное дальнее оружие
+      :
+        EqCounterRanged()
+
+      ?foe.state = 33 & foe.time = 0
+        batProjTimer = 28
+      ?foe.state = 2
+        batArmorBreakDone = false
+      ?batProjTimer > 0
+        batProjTimer--
+
+    // --- БОСС BOLESH (spider_boss) ---
+    :?foe = "spider_boss"
+      // Таймер уворота от ударов ног/клешней (Claws, state 32):
+      ?foe.state = 32 & foe.time = 10 & boleshClawTimer < 0
+        boleshClawTimer = 5
+
+      // 1. Уворот через Mind Stone / Acrobatic Staff от ударов ног и укуса (наивысший приоритет)
+      ?(boleshClawTimer >= 0 | (foe.state = 133 & foe.time >= 10)) & CanEvade()
+        DoMindDodge()
+
+      // 2. На <= 5* сначала подходим с triskelion и делаем рывок bash/dash shield, затем mainRanged (без poison wand)
+      :?loc.stars <= 5 & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(iceSwordItem)
+
+      // 3. На 6..15*: при HP Bolesh <= 90 подходим с triskelion и делаем рывок bash/dash shield, затем mainRanged
+      :?loc.stars >= 6 & loc.stars <= 15 & foe.hp <= 90 & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(iceSwordItem)
+
+      // 4. На <= 10* не используем poison wand dP — только mainRanged
+      :?loc.stars <= 10
+        EqCounterRanged()
+
+      // 5. На 11*+ заблаговременное обновление дебаффа яда от Poison Wand (за 1 сек = 30 кадров до окончания)
+      :?foe.debuffs.GetTime("debuff_damage") < 30
+        isRangedFight = true
+        isForceCrossbow = true
+        equipL @poisonWandItem@
+        equipR ice shield
+
+      // 6. Стандартный дальний бой
+      :
+        EqCounterRanged()
+
+      ?boleshClawTimer >= 0
+        boleshClawTimer--
+
+    // --- ОБЫЧНЫЕ ВРАГИ В ПЕЩЕРАХ ---
+    :
+      // Skin Peeler (small_spider) и Wound Licker (small_bat): подход с triskelion и рывок bash/dash shield на 1..15*
+      // Not Caviar (spider_eggs) исключён из рывков на любой сложности
+      ?loc.stars <= 15 & (foe = "small_spider" | foe = "small_bat") &
+      ^fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(iceSwordItem)
+      :
+        EqCounterRanged()
+
+  // --- 4.4. MUSHROOM FOREST ---
+  :?loc = fungus_forest
+    // Уворот от Mr. Puff (fluff) при сближении <= 6 (включая подход с triskelion и рывок на 11..15*)
+    ?foe = "fluff"
+      ?loc.stars >= 11 & loc.stars <= 15 & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(melee_1)
+      :?fDist <= 6 & CanEvade()
+        DoMindDodge()
+      :
+        EqCounterRanged()
+
+    // Epic Snail (Big A** Snail в связке с Mr. Puff): полная цепочка прокаста + ближний бой
+    // Сначала Heavy Hammer, затем Bardiche (без ограничения <= 500 HP и Lucky Potion)
+    :?foe = boss & foe.id = epic_snail
+      ?fDist <= 10
+        EqCounterMelee()
+        CastAbility(hammerWeapon, "heavy_hammer")
+        ?!isUsingAbility
+          CastAbility(bardicheWeapon, "bardiche")
+      :?fDist <= 27
+        EqCounterMelee()
+      :
+        EqCounterRanged()
+
+    // Фаза 1 (Angry Shroom):
+    :?foe = mushroom_boss & foe ! phase2
+      // 1. Уворот в конце замаха (state 32)
+      ?foe.state = 32 & foe.time >= 45 & CanEvade()
+        DoMindDodge()
+
+      // 2. На <= 15* ArmorBreak только при foe.armor > 300; на 16*+ при любом foe.armor > 0
+      :?((loc.stars <= 15 & foe.armor > 300) | (loc.stars >= 16 & foe.armor > 0))
+        ?fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+          DoDashApproach(melee_1)
+        :
+          EqArmorBreak()
+
+      // 3. Основной дальний бой (mainRanged)
+      :
+        EqCounterRanged()
+
+    // Фаза 2 (Morel & Enoki):
+    :?foe = phase2 | foe = mushroom_boss_fat | foe = mushroom_boss_skinny
+      // 1. Уворот во время атаки Morel (state 32)
+      ?foe = mushroom_boss_fat & foe.state = 32 & foe.time >= 20 & CanEvade()
+        DoMindDodge()
+
+      // 2. Заблаговременный выстрел debuffPoisonRanged для поддержания Weakness (только 11*+, на <= 10* не используем)
+      :?loc.stars >= 11 & foe.debuffs.GetTime("debuff_damage") < 30
+        isRangedFight = true
+        isForceCrossbow = true
+        equip @debuffPoisonRanged@
+
+      // 3. На <= 15* ArmorBreak только при foe.armor > 300; на 16*+ при любом foe.armor > 0
+      :?((loc.stars <= 15 & foe.armor > 300) | (loc.stars >= 16 & foe.armor > 0))
+        ?fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+          DoDashApproach(melee_1)
+        :
+          EqArmorBreak()
+
+      // 4. Основной бой против 2-й фазы (mainRanged)
+      :
+        EqCounterRanged()
+
+    // Обычные враги в Mushroom Forest
+    :
+      // На <= 5* подход с triskelion и рывок bash/dash shield со всеми не-босс врагами (кроме Ant Hill);
+      // на 6..15* с Huge Snail (collossal_snail) и Big A** Snail (epic_snail)
+      ?foe ! "ant_hill" & ((loc.stars <= 5) | (loc.stars >= 6 & loc.stars <= 15 & (foe = "collossal_snail" | foe = "epic_snail"))) &
+      ^fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(melee_1)
+      :
+        EqCounterRanged()
+
+  // --- 4.5. HAUNTED HALLS ---
+  :?loc = undead_crypt
+    // --- БОСС PALLAS (Фаза 1: skeleton_boss, Фаза 2: skeleton_boss_stage_2) ---
+    ?foe = boss & (foe = skeleton_boss | foe = skeleton_boss_stage_2)
+      // 1. Уворот через Mind Stone / Acrobatic Staff (Фаза 1: state 32 time > 65; Фаза 2: state 32 time >= 17)
+      ?((foe = skeleton_boss & foe ! skeleton_boss_stage_2 & foe.state = 32 & foe.time > 65) |
+      ^(foe = skeleton_boss_stage_2 & foe.state = 32 & foe.time >= 17)) & CanEvade()
+        DoMindDodge()
+
+      // 2. На 11..15*: если персонаж не под баффом зелья (Lucky Potion), накладывать и заблаговременно обновлять яд от Poison Wand dP
+      :?loc.stars >= 11 & loc.stars <= 15 & buffs.count = 0 & foe.debuffs.GetTime("debuff_damage") < 30
+        isRangedFight = true
+        isForceCrossbow = true
+        equipL @poisonWandItem@
+        equipR vigor shield
+
+      // 3. На второй фазе Pallas при HP <= 100 и сложности < 11* подойти с triskelion и сблизиться через bash/dash shield
+      //    На сложности >= 11* дэш на второй фазе босса отключён
+      :?loc.stars < 11 & foe = skeleton_boss_stage_2 & foe.hp <= 100 & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(melee_2)
+
+      // 4. Основная атака по Pallas (обе фазы) — mainRanged
+      :
+        isRangedFight = true
+        isForceCrossbow = true
+        equip @mainRanged@
+
+    // --- ОБЫЧНЫЕ ВРАГИ И МИНИБОССЫ HAUNTED HALLS ---
+    :
+      // 1. Подход с triskelion и сближение через bash/dash shield с не-босс врагами на 1..15* (кроме R.I.P. и R.I.Pieces)
+      ?loc.stars <= 15 & foe ! boss & foe ! "ghost_tomb" & foe ! "big_tomb" & fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(melee_2)
+
+      // 2. Призраки (Booo = ghost, Big Booo = large_ghost), Skeletony (large_skeleton на 6*+)
+      //    и Skeletimmy (small_skeleton на 11*+, призываемые во второй фазе босса):
+      //    В левой руке vigor wand dL (mainMagic), в правой руке vigor wand D -dL *10
+      :?foe = "ghost" | foe = "large_ghost" | (loc.stars >= 6 & foe = "large_skeleton") | (loc.stars >= 11 & foe = "small_skeleton")
+        isRangedFight = true
+        isForceCrossbow = true
+        equipL @mainMagic@
+        equipR vigor wand D -dL *10
+
+      // 3. Skeletimmy (на <= 10*), Skeletony (на <= 5*), R.I.P. (ghost_tomb), R.I.Pieces (big_tomb) -> mainRanged
+      :
+        isRangedFight = true
+        isForceCrossbow = true
+        equip @mainRanged@
+
+  // --- 4.6. BOILING MINE ---
+  :?loc = bronze_mine
+    ?foe ! "bronze_guardian"
+      guardianAttackCount = 0
+      guardianHammerUsed = false
+
+      // Дэш/бэш к обычным мобам только при сложности < 10* (при >= 10* отключён для всех мобов, кроме Bronze Guardian)
+      ?loc.stars < 10 & foe ! boss & foe ! "fire_geyser" & foe ! "flame_geyser" &
+      ^fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+        DoDashApproach(melee_3)
+      :
+        isRangedFight = true
+        equip @mainRanged@
+
+    // --- БОСС BRONZE GUARDIAN ---
+    :?foe = "bronze_guardian"
+      // Подсчёт ударов молотом (state = 32, time = 0)
+      ?foe.state = 32 & foe.time = 0
+        guardianAttackCount++
+
+      // 1. Уворот через Mind Stone / Acrobatic Staff от удара молотом (state = 32, 36 кадров; уворот на time >= 33)
+      //    На <= 5* первую атаку (guardianAttackCount <= 1) НЕ уворачиваемся, со 2-й и далее — уворот
+      ?foe.state = 32 & foe.time >= 33 & CanEvade() &
+      ^!(loc.stars <= 5 & guardianAttackCount <= 1)
+        DoMindDodge()
+
+      // 2. На 6*+ пока броня Bronze Guardian > 500 — прожимаем абилити heavy_hammer (до зелья на 11..15*)
+      :?loc.stars >= 6 & foe.armor > 500 & fDist < 22 &
+      ^((item.GetCooldown("heavy_hammer") <= 0 & item.CanActivate()) | (item.right = "heavy_hammer" & item.right.state = 2))
+        CastAbility(hammerWeapon, "heavy_hammer")
+        guardianHammerUsed = true
+
+      // 3. Когда босс ударил молотом и молот опущен (hammer down = state 33),
+      //    на 6..15* пока броня > 500: подойти с triskelion и сблизиться bash/dash shield, вблизи бить ArmorBreak
+      :?loc.stars >= 6 & loc.stars <= 15 & foe.state = 33 & foe.armor > 500
+        ?fDist >= 11 & CanDashOrBash() & dashLockout <= 0
+          DoDashApproach(melee_3)
+        :
+          EqArmorBreak()
+
+      // 4. В остальных случаях (включая весь бой на <= 5*) — mainRanged
+      :
+        isRangedFight = true
+        equip @mainRanged@
+
+  // --- 4.7. ICY RIDGE ---
+  :?loc = icy_ridge
+    EqMagic()
+
+  // --- 4.8. TEMPLE ---
+  :?loc = temple
+    EqCounterRanged()
+
+  // ==========================================
+  // 5. АОЕ-УЛЬТЫ (ВРАГОВ >= 8), СПОСОБНОСТИ И ЛАЙФСТИЛ
+  // ==========================================
+
+  // 1. БФГ (Blade of the Fallen God) — Double Screen Smite через screen.Next(), если врагов на карте >= 8
+  //    Алгоритм:
+  //    - Шаг 1: При foe.count >= 8 и готовом БФГ (blade <= 0 & item.CanActivate()) сдвигаем экран screen.Next()
+  //             и запускаем таймер bladeCamTimer = bladeCamDelay (~20 кадров = половина следующего экрана).
+  //    - Шаг 2: Пока экран едет (bladeCamTimer > 0), продолжаем обычный бой на текущей позиции и тикаем таймер.
+  //    - Шаг 3: Когда bladeCamTimer = 0 (экран сдвинут на половину следующего), экипируем @bladeWeapon@ и прожимаем activate R.
+  //    - Шаг 4: После завершения каста БФГ (item.right ! "blade" или state ! 2) возвращаем камеру screen.ResetOffset().
+  ?bladeCamTimer > 0
+    bladeCamTimer--
+    ?foe.count = 0
+      bladeCamTimer = -1
+      ?bladeCamResetPending
+        screen.ResetOffset()
+        bladeCamResetPending = false
+  :?bladeCamTimer = 0
+    ?(item.GetCooldown("blade") <= 0 & item.CanActivate()) |
+    ^(item.right = "blade" & item.right.state = 2)
+      isUsingAbility = true
+      isRangedFight = true
+      equip @bladeWeapon@
+      activate R
+    :
+      bladeCamTimer = -1
+      ?bladeCamResetPending
+        screen.ResetOffset()
+        bladeCamResetPending = false
+  :?foe.count >= 8 &
+  ^!(loc = deadwood & loc.stars <= 5) &
+  ^!(loc = caves & loc.stars <= 5) &
+  ^!(loc = fungus_forest & loc.stars <= 5) &
+  ^!(loc = undead_crypt & loc.stars <= 5) &
+  ^!(loc = bronze_mine & loc.stars <= 5) &
+  ^fDist <= 27 & !isDodging & !isHarvesting & !isDashingNow &
+  ^(loc ! undead_crypt | foe ! boss) &
+  ^item.GetCooldown("blade") <= 0 & item.CanActivate()
+    screen.Next()
+    bladeCamTimer = bladeCamDelay
+    bladeCamResetPending = true
+
+  // Возврат камеры на персонажа сразу после окончания анимации каста БФГ
+  ?bladeCamResetPending & bladeCamTimer < 0 & !(item.right = "blade" & item.right.state = 2)
+    screen.ResetOffset()
+    bladeCamResetPending = false
+
+  // 2. Cultist Mask (отключено)
+  // ?foe.count >= 8 & !(loc = deadwood & loc.stars <= 5) & loc ! temple & fDist <= 27 & !isDodging & !isUsingAbility & !isForceCrossbow & !isHarvesting
+  //   ?(item.GetCooldown("mask") <= 0 & item.CanActivate()) |
+  //   ^(item.right = "cult_mask" & item.right.state = 2)
+  //     isUsingAbility = true
+  //     isRangedFight = true
+  //     equipL @stutterL@
+  //     equipR @cultistMask@
+  //     activate R
+
+  // 3. Способность Heavy Hammer при fDist < 22 & Armor врага > 300 (выполняется ДО Бердыша)
+  //    Отключена в Boiling Mine на <= 5* (там только mainRanged)
+  ?foe.count > 0 & fDist < 22 & foe.armor > 300 & !(loc = bronze_mine & loc.stars <= 5) &
+  ^!isDodging & !isUsingAbility & !isForceCrossbow & !isHarvesting & !isDashingNow
+    CastAbility(hammerWeapon, "heavy_hammer")
+
+  // 4. Прожим бердыша на боссах (включая обе фазы гриба) при сближении <= 10, HP > 500 и без активного Lucky Potion (lucky_crit)
+  //    (для epic_snail прожимается в его отдельной ветке выше без этих ограничений)
+  ?foe = boss & foe.id ! epic_snail & foe.hp > 500 & buffs.string ! "lucky_crit" & !(loc = bronze_mine & loc.stars <= 5) &
+  ^fDist <= 10 & !isDodging & !isUsingAbility & !isForceCrossbow & !isHarvesting & !isDashingNow
+    CastAbility(bardicheWeapon, "bardiche")
+
+  // 5. Включение лайфстила в бою при падении HP ниже 70% (не перебивает рывок и дебаффы)
+  ?foe.count > 0 & isHealing & !isDodging & !isUsingAbility & !isForceCrossbow & !isHarvesting & !isDashingNow
+    EqLifesteal()
+
+  // ==========================================
+  // 6. БЛИЖНИЙ БОЙ: СТАТТЕРСТЕП
+  // ==========================================
+
+  ?foe.count > 0 & !isRangedFight & !isDodging & !isUsingAbility & !isForceCrossbow & !isHarvesting & !isDashingNow
+    ?fDist <= 16 & fDist > 8
+      DoStutterstep()
+
+  // ==========================================
+  // 7. БЫСТРОЕ ПЕРЕДВИЖЕНИЕ, ЛУТ И ПРИЗЫВ САММОНОВ
+  // ==========================================
+
+  ?pickup.distance < 10
+    equipL star
+    equipR triskelion
+  :? !isHarvesting & !isDashingNow & (foe.count = 0 | (fDist > 23 & !isHealing))
+    ?hp < maxhp
+      equipL ouroboros
+      EquipNormalShield()
+    :
+      equipL triskelion
+      EquipNormalShield()
+
+  // Призыв саммона сразу со старта и на каждом loop:
+  // В Boiling Mine призываем Voidweaver (aether_talisman), в остальных локациях — Cinderwisp (fire_talisman)
+  ?loc = bronze_mine
+    ?(summon.count = 0 | (totaltime < 15 & summon.GetId() ! "voidweaver")) &
+    ^!isDodging & !isUsingAbility & !isHarvesting & !isDashingNow
+      ?(item.GetCooldown("talisman_aether") <= 0 & item.GetCooldown("aether_talisman") <= 0 & item.CanActivate()) |
+      ^(item.left = "aether_talisman" & item.left.state = 2)
+        isSummoning = true
+        equipL @aetherTalisman@
+        EquipNormalShield()
+        activate L
+  :
+    ?(summon.count = 0 | (totaltime < 15 & summon.GetId() ! "cinderwisp")) &
+    ^!isDodging & !isUsingAbility & !isHarvesting & !isDashingNow
+      ?(item.GetCooldown("talisman_fire") <= 0 & item.CanActivate()) |
+      ^(item.left = "fire_talisman" & item.left.state = 2)
+        isSummoning = true
+        equipL @fireTalisman@
+        EquipNormalShield()
+        activate L
+
+  // Активация посоха ускорения на дистанции > 27 или вне боя (не перебивает копание и призыв)
+  ?!isHarvesting & !isSummoning & !isDashingNow & !isDodging & !isUsingAbility &
+  ^(foe.count = 0 | fDist > 27 | (loc = undead_crypt & fDist > 22)) &
+  ^((item.GetCooldown("quarterstaff") <= 0 & item.CanActivate()) |
+  ^(item.right = "quarterstaff" & item.right.state = 2))
+    equip @hasteStaff@
+    activate R
+
+  // ==========================================
+  // 8. PROC A AFFIX (ARMOR ON ENGAGE) НА ЩИТАХ (1 КАДР)
+  // ==========================================
+  // Срабатывает при входе нового врага/пачки в радиус <= 10 (включая кадр сразу ПОСЛЕ завершения рывка)
+  var engagedNow
+  engagedNow = foe.GetCount(10)
+
+  ?engagedNow > prevEngagedCount & !isDashingNow & !isDodging & !isUsingAbility & !isHarvesting & !isSummoning & !isForceCrossbow
+    shieldProcFrames = 1
+
+  prevEngagedCount = engagedNow
+
+  // Важно: !isDashingNow и !isForceCrossbow гарантируют, что рывок, парные жезлы и двуручный арбалет не перезапишутся
+  ?shieldProcFrames > 0 & !isDashingNow & !isDodging & !isUsingAbility & !isHarvesting & !isSummoning & !isForceCrossbow
+    ?item.left = "" | item.left = "crossbow" | item.left = "hammer" | item.left = "bardiche" | item.left = "blade" | item.left = "staff"
+      equipL @mainMelee@
+    EquipCounterShield()
+    shieldProcFrames--
+:
+  isHealing = false
+  shieldProcFrames = 0
+  prevEngagedCount = 0
+  dashWindowFrames = 0
+  dashLockout = 0
+  activeDashShield = ""
+  bladeCamTimer = -1
+  ?bladeCamResetPending
+    screen.ResetOffset()
+    bladeCamResetPending = false
+
+// ==========================================
+// 9. СТАРТОВЫЙ ТАЛИСМАН ЛОКАЦИИ + STRONG ARMOR SHIELD — В AUTO И SEMI
+// ==========================================
+?needStartShieldBuff & !isDodging
+  ?loc = bronze_mine
+    equipL @aetherTalisman@
+  :
+    equipL @fireTalisman@
+  equipR @strongArmorShield@
+  needStartShieldBuff = false
